@@ -4,191 +4,125 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Мой Трекер Расходов</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body { 
-            font-family: Arial, sans-serif; 
-            background-color: #f4f4f4; 
-            padding: 20px; 
-            display: flex;
-            justify-content: center;
-        }
-        .container { 
-            max-width: 400px; 
-            width: 100%;
-            background: white; 
-            padding: 20px; 
-            border-radius: 10px; 
-            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-        }
+        body { font-family: Arial, sans-serif; background: #f4f4f4; padding: 20px; display: flex; justify-content: center; }
+        .container { max-width: 420px; width: 100%; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
         h2 { text-align: center; color: #333; }
-        input, select, button { 
-            width: 100%; 
-            padding: 10px; 
-            margin: 8px 0; 
-            box-sizing: border-box; 
-            border: 1px solid #ccc;
-            border-radius: 5px;
-            font-size: 16px;
-        }
-        button.main-btn { 
-            background: #4CAF50; 
-            color: white; 
-            border: none; 
-            cursor: pointer; 
-            font-weight: bold;
-        }
+        input, select, button { width: 100%; padding: 10px; margin: 8px 0; box-sizing: border-box; border: 1px solid #ccc; border-radius: 5px; font-size: 16px; }
+        button.main-btn { background: #4CAF50; color: white; border: none; cursor: pointer; font-weight: bold; }
         button.main-btn:hover { background: #45a049; }
-        
-        ul { list-style-type: none; padding: 0; margin-top: 20px; }
-        li { 
-            background: #f9f9f9; 
-            margin: 5px 0; 
-            padding: 10px; 
-            display: flex; 
-            justify-content: space-between; 
-            align-items: center;
-            border-radius: 5px;
-            border-left: 4px solid #4CAF50;
-        }
-        .delete-btn { 
-            background: #ff4d4d; 
-            color: white;
-            border: none;
-            padding: 5px 10px; 
-            cursor: pointer;
-            width: auto;
-            margin: 0;
-            border-radius: 3px;
-        }
-        .delete-btn:hover { background: #cc0000; }
-
-        #stats-block {
-            margin-top: 20px;
-            padding-top: 15px;
-            border-top: 2px solid #ddd;
-        }
-        #stats-block h3 {
-            margin: 5px 0;
-            text-align: center;
-            color: #333;
-        }
-        #category-stats {
-            color: #555;
-            font-size: 14px;
-            text-align: center;
-            margin-top: 5px;
-        }
+        ul { list-style: none; padding: 0; margin-top: 20px; }
+        li { background: #f9f9f9; margin: 5px 0; padding: 10px; display: flex; justify-content: space-between; align-items: center; border-radius: 5px; border-left: 4px solid #4CAF50; }
+        .delete-btn { background: #ff4d4d; color: white; border: none; padding: 5px 10px; cursor: pointer; width: auto; margin: 0; border-radius: 3px; }
+        #stats-block { margin-top: 20px; padding-top: 15px; border-top: 2px solid #ddd; }
+        #stats-block h3 { margin: 5px 0; text-align: center; color: #333; }
+        #category-stats { color: #555; font-size: 14px; text-align: center; }
+        #expenseChart { max-width: 280px; max-height: 280px; margin: 15px auto; display: block; }
     </style>
 </head>
 <body>
+<div class="container">
+    <h2>Мои расходы</h2>
+    <input type="number" id="amount" placeholder="Сумма (сом)">
+    <select id="category">
+        <option value="Еда">Еда</option>
+        <option value="Транспорт">Транспорт</option>
+        <option value="Учеба">Учеба</option>
+        <option value="Развлечения">Развлечения</option>
+    </select>
+    <button class="main-btn" onclick="addExpense()">Добавить расход</button>
+    <ul id="expense-list"></ul>
 
-    <div class="container">
-        <h2>Мои расходы</h2>
-        
-        <input type="number" id="amount" placeholder="Сумма (сом)">
-        <select id="category">
-            <option value="Еда">Еда</option>
-            <option value="Транспорт">Транспорт</option>
-            <option value="Учеба">Учеба</option>
-            <option value="Развлечения">Развлечения</option>
-        </select>
-        <button class="main-btn" onclick="addExpense()">Добавить расход</button>
-
-        <ul id="expense-list">
-            <!-- Сюда будут загружаться данные из базы данных -->
-        </ul>
-
-        <div id="stats-block">
-            <h3>Итого: <span id="total-amount">0.00</span> сом</h3>
-            <p id="category-stats"></p>
-        </div>
+    <div id="stats-block">
+        <h3>Итого: <span id="total-amount">0.00</span> сом</h3>
+        <p id="category-stats"></p>
+        <canvas id="expenseChart"></canvas>
     </div>
+</div>
 
-    <script>
-        // Адрес твоего Python-сервера
-        const API_URL = "http://127.0.0.1:8000";
+<script>
+    const API_URL = "http://127.0.0.1:8000";
+    let expenseChart = null;
 
-        // 1. Загрузка расходов (GET)
-        async function loadExpenses() {
-            try {
-                const response = await fetch(`${API_URL}/expenses`);
-                const data = await response.json();
+    async function loadExpenses() {
+        try {
+            const response = await fetch(`${API_URL}/expenses`);
+            const data = await response.json();
+            const list = document.getElementById('expense-list');
+            list.innerHTML = "";
+            data.expenses.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = `<span><b>${item.category}</b>: ${item.amount} сом</span>
+                <button class="delete-btn" onclick="deleteExpense(${item.id})">Удалить</button>`;
+                list.appendChild(li);
+            });
+            loadStats();
+        } catch (error) { console.error("Ошибка при загрузке:", error); }
+    }
 
-                const list = document.getElementById('expense-list');
-                list.innerHTML = ""; // Очищаем список перед загрузкой
+    async function loadStats() {
+        try {
+            const response = await fetch(`${API_URL}/stats`);
+            const stats = await response.json();
+            document.getElementById('total-amount').innerText = stats.total.toFixed(2);
 
-                data.expenses.forEach(item => {
-                    const li = document.createElement('li');
-                    li.innerHTML = `
-                        <span><b>${item.category}</b>: ${item.amount} сом</span>
-                        <button class="delete-btn" onclick="deleteExpense(${item.id})">Удалить</button>
-                    `;
-                    list.appendChild(li);
-                });
-
-                // Обновляем статистику после загрузки списка
-                loadStats();
-            } catch (error) {
-                console.error("Ошибка при загрузке:", error);
+            let text = "";
+            for (const [cat, sum] of Object.entries(stats.by_category)) {
+                text += `${cat}: ${sum} сом | `;
             }
-        }
+            document.getElementById('category-stats').innerText = text;
 
-        // 2. Загрузка статистики (GET /stats)
-        async function loadStats() {
-            try {
-                const response = await fetch(`${API_URL}/stats`);
-                const stats = await response.json();
+            renderChart(stats.by_category);
+        } catch (error) { console.error("Ошибка при загрузке статистики:", error); }
+    }
 
-                document.getElementById('total-amount').innerText = stats.total.toFixed(2);
+    function renderChart(byCategory) {
+        const canvas = document.getElementById('expenseChart');
+        if (!canvas) return;
+        if (expenseChart) expenseChart.destroy();
 
-                let text = "";
-                for (const [cat, sum] of Object.entries(stats.by_category)) {
-                    text += `${cat}: ${sum} сом | `;
-                }
-                document.getElementById('category-stats').innerText = text;
-            } catch (error) {
-                console.error("Ошибка при загрузке статистики:", error);
-            }
-        }
+        const labels = Object.keys(byCategory);
+        const values = Object.values(byCategory);
+        if (labels.length === 0) return;
 
-        // 3. Добавление расхода (POST)
-        async function addExpense() {
-            const amountInput = document.getElementById('amount');
-            const amount = amountInput.value;
-            const category = document.getElementById('category').value;
+        expenseChart = new Chart(canvas, {
+            type: 'doughnut',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: values,
+                    backgroundColor: ['#4CAF50', '#2196F3', '#FF9800', '#E91E63', '#9C27B0', '#00BCD4']
+                }]
+            },
+            options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+    }
 
-            if (!amount) {
-                alert("Введите сумму!");
-                return;
-            }
+    async function addExpense() {
+        const amountInput = document.getElementById('amount');
+        const amount = amountInput.value;
+        const category = document.getElementById('category').value;
+        if (!amount) { alert("Введите сумму!"); return; }
+        try {
+            await fetch(`${API_URL}/expenses`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ category: category, amount: parseFloat(amount) })
+            });
+            amountInput.value = "";
+            loadExpenses();
+        } catch (error) { console.error("Ошибка при добавлении:", error); }
+    }
 
-            try {
-                await fetch(`${API_URL}/expenses`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ category: category, amount: parseFloat(amount) })
-                });
+    async function deleteExpense(id) {
+        try {
+            await fetch(`${API_URL}/expenses/${id}`, { method: 'DELETE' });
+            loadExpenses();
+        } catch (error) { console.error("Ошибка при удалении:", error); }
+    }
 
-                amountInput.value = ""; // Очищаем поле
-                loadExpenses(); // Обновляем список и статистику
-            } catch (error) {
-                console.error("Ошибка при добавлении:", error);
-            }
-        }
-
-        // 4. Удаление расхода (DELETE)
-        async function deleteExpense(id) {
-            try {
-                await fetch(`${API_URL}/expenses/${id}`, { method: 'DELETE' });
-                loadExpenses(); // Обновляем список и статистику
-            } catch (error) {
-                console.error("Ошибка при удалении:", error);
-            }
-        }
-
-        // При открытии страницы сразу загружаем данные
-        loadExpenses();
-    </script>
-
+    loadExpenses();
+</script>
 </body>
 </html>
