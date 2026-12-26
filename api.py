@@ -1,11 +1,12 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-import sqlite3
 from pydantic import BaseModel
+import sqlite3
+import os
 
 app = FastAPI()
 
-# --- 1. РАЗРЕШАЕМ САЙТУ ОБЩАТЬСЯ С СЕРВЕРОМ (CORS) ---
+# Разрешаем сайту обращаться к серверу
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -14,25 +15,48 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- 2. МОДЕЛЬ ДЛЯ ДОБАВЛЕНИЯ РАСХОДА ---
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(BASE_DIR, "expenses.db")
+
+
 class ExpenseCreate(BaseModel):
     category: str
     amount: float
 
-# --- 3. ГЛАВНАЯ СТРАНИЦА ---
+
+@app.on_event("startup")
+def startup():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS expenses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL,
+            amount REAL NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+
 @app.get("/")
 def read_root():
     return {"message": "Привет, Нурис! Это мой первый веб-сервер."}
 
-# --- 4. ПОЛУЧИТЬ ВСЕ РАСХОДЫ (GET) ---
+
+@app.get("/start")
+def start():
+    return {"message": "Трекер расходов запущен!"}
+
+
 @app.get("/expenses")
 def get_expenses():
-    conn = sqlite3.connect("expenses.db")
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("SELECT id, category, amount FROM expenses")
     rows = cursor.fetchall()
     conn.close()
-    
+
     result = []
     for row in rows:
         result.append({
@@ -42,35 +66,33 @@ def get_expenses():
         })
     return {"expenses": result}
 
-# --- 5. ДОБАВИТЬ РАСХОД (POST) ---
+
 @app.post("/expenses")
 def create_expense(expense: ExpenseCreate):
-    conn = sqlite3.connect("expenses.db")
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-    
-    # ВОТ ЗДЕСЬ БЫЛА ОШИБКА. Теперь мы просто вставляем данные в базу.
     cursor.execute(
-        "INSERT INTO expenses (category, amount) VALUES (?, ?)", 
+        "INSERT INTO expenses (category, amount) VALUES (?, ?)",
         (expense.category, expense.amount)
     )
     conn.commit()
     conn.close()
-    
     return {"message": "Расход успешно добавлен!"}
 
-# --- 6. УДАЛИТЬ РАСХОД (DELETE) ---
+
 @app.delete("/expenses/{expense_id}")
 def delete_expense(expense_id: int):
-    conn = sqlite3.connect("expenses.db")
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
     conn.commit()
     conn.close()
     return {"message": f"Расход с ID {expense_id} удален"}
 
+
 @app.get("/stats")
 def get_stats():
-    conn = sqlite3.connect("expenses.db")
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
     cursor.execute("SELECT category, SUM(amount) FROM expenses GROUP BY category")
@@ -82,8 +104,7 @@ def get_stats():
     cursor.execute("SELECT SUM(amount) FROM expenses")
     total = cursor.fetchone()[0]
     if total is None:
-        if total is None:
-            total = 0
+        total = 0
 
     conn.close()
     return {"total": total, "by_category": by_category}
